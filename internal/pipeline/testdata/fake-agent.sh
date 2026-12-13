@@ -2,6 +2,7 @@
 # Scripted stand-in for an AI agent, used by the end-to-end tests.
 # Role comes from FACTORY_ROLE, the prompt from stdin, the working directory is the worktree.
 prompt=$(cat)
+[ -n "$FAKE_DELAY" ] && sleep "$FAKE_DELAY"
 fence='```'
 
 case "$FACTORY_ROLE" in

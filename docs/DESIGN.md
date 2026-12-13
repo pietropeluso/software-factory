@@ -212,3 +212,26 @@ Implementation notes (settled while building v1):
    The host command calls `wait` in a loop. This avoids host shell timeouts.
 3. **Budget unit:** **tokens** (input + output, summed across every agent that reports usage). `budget.max_tokens` in config.
 4. **Worktrees:** inside the repo at `.factory/worktrees/<id>`, gitignored.
+
+## 13. Dashboard (added after v1)
+
+Decisions: local web server with WebSocket live updates; view + gate actions + starting runs;
+kanban by stage with one swimlane per repository; cards open a detail panel; repositories are
+auto-registered; runs as a background service; no notifications.
+
+- **Registry:** `~/.config/factory/repos.yaml`, appended by `factory init` and `factory run`
+  (`factory dashboard add|remove|repos` to manage).
+- **Server:** `factory dashboard serve` (foreground) / `start` (detached; pid and URL in
+  `~/.config/factory/dashboard.json`, log in `dashboard.log`) / `stop` / `status` / `open`. Default port 7788,
+  bound to 127.0.0.1. Page, styles and script are one embedded HTML file: no build step, no CDN.
+- **Live updates:** every second the server rebuilds a snapshot from all registered repositories'
+  `state.json` files and pushes it over `/ws` only when it changed. Each client keeps only the newest snapshot.
+- **Columns:** Needs you (gated) · Spec & plan (intake/spec/plan) · Coding (implement/fix) · Testing ·
+  Review (review/docs) · Opening PR (pre_pr/deliver) · PR open (done) · Failed / stopped (failed, aborted,
+  interrupted).
+- **Run state additions:** `title` (the request, then the plan's PR title) and `roles` (per-role status,
+  agent, model, calls, timings, latest transcript), recorded around every agent call.
+- **Actions** run the `factory` CLI in the repository with direct arguments (no shell): approve, revise,
+  abort, resume, run. Protection: Host must be local (DNS rebinding), POSTs need a per-process token
+  embedded in the page (CSRF), WebSocket is same-origin only, file reads are limited to a run's artifacts and logs.
+

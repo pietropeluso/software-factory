@@ -30,6 +30,9 @@ func (r *Runner) intake() error {
 			return err
 		}
 		req = md
+		if first := strings.SplitN(md, "\n", 2)[0]; strings.HasPrefix(first, "# ") {
+			_ = r.St.Update(func(s *state.State) { s.Title = strings.TrimPrefix(first, "# ") })
+		}
 	case "spec":
 		req = "# Specification provided by the user (" + in.Path + ")\n\n" + in.Text
 	default:
@@ -104,6 +107,7 @@ func (r *Runner) plan(ctx context.Context) error {
 	}
 	if err := r.St.Update(func(s *state.State) {
 		s.Feedback = ""
+		s.Title = plan.Title
 		s.Tasks = map[string]*state.Task{}
 		for _, t := range plan.Tasks {
 			s.Tasks[t.ID] = &state.Task{ID: t.ID, Status: state.TaskPending}

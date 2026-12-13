@@ -1,7 +1,7 @@
 # Installing and using `factory`
 
 This guide covers how to install the `factory` binary, set it up in a repository, and use it
-from a terminal, from Claude Code (CLI or desktop app), and from Codex.
+from a terminal, from Claude Code (CLI or desktop app), from Codex, and from the web dashboard.
 
 - [1. Prerequisites](#1-prerequisites)
 - [2. Install](#2-install)
@@ -9,9 +9,10 @@ from a terminal, from Claude Code (CLI or desktop app), and from Codex.
 - [4. Use it from a terminal](#4-use-it-from-a-terminal)
 - [5. Use it from Claude Code](#5-use-it-from-claude-code)
 - [6. Use it from Codex](#6-use-it-from-codex)
-- [7. Gates: approve, revise, abort](#7-gates-approve-revise-abort)
-- [8. Choosing agents and models](#8-choosing-agents-and-models)
-- [9. Troubleshooting](#9-troubleshooting)
+- [7. Dashboard (web)](#7-dashboard-web)
+- [8. Gates: approve, revise, abort](#8-gates-approve-revise-abort)
+- [9. Choosing agents and models](#9-choosing-agents-and-models)
+- [10. Troubleshooting](#10-troubleshooting)
 
 ---
 
@@ -215,12 +216,71 @@ Not yet verified: whether the Codex desktop app and IDE extension show prompts f
 `~/.codex/prompts/`. In any Codex surface you can also simply ask it to run `factory run "..."`.
 
 **Codex as an agent** (as opposed to Codex as the host you type in) is a separate setting: see
-section 8. You can type `/factory` in Claude Code and have Codex do the implementation, or the
+section 9. You can type `/factory` in Claude Code and have Codex do the implementation, or the
 other way round.
 
 ---
 
-## 7. Gates: approve, revise, abort
+## 7. Dashboard (web)
+
+A live kanban board of every factory run across all your repositories, served on your own machine.
+
+```bash
+factory dashboard start --open        # start the background server and open http://127.0.0.1:7788
+factory dashboard status              # is it running, and where
+factory dashboard open                # open it in the browser again
+factory dashboard stop                # stop it
+factory dashboard start --port 8080   # use another port
+```
+
+The server keeps running after you close the terminal, until `factory dashboard stop` or a reboot.
+Its log is `~/.config/factory/dashboard.log`. `factory dashboard serve` runs it in the foreground instead.
+
+**What it shows**
+
+- One **swimlane per repository**, collapsible, with counts of runs that need you and runs in progress.
+- Columns: **Needs you** (first, highlighted) → **Spec & plan** → **Coding** → **Testing** → **Review** →
+  **Opening PR** → **PR open** → **Failed / stopped**.
+- Each card: the run's title, what is happening right now (e.g. "implementer working on t2, t3",
+  "Approve the plan"), tasks done, automatic fix rounds, tokens and last update.
+- Updates arrive live over a WebSocket: no need to reload. Runs finished more than 7 days ago are
+  hidden unless you tick "Show runs finished more than 7 days ago".
+
+**Click a card** to open its detail panel:
+
+- the pause it is waiting on, with **Approve**, **Revise with feedback** and **Abort** buttons, or
+  **Resume** for failed and interrupted runs;
+- a progress bar (Spec, Plan, Code, Test, Review, Docs, PR);
+- every task with its status (pending, coding, merged, conflict), files and dependencies;
+- every role with its agent and model, status (not started, running, done, failed, disabled),
+  number of calls, and a link to its latest transcript;
+- non-blocking review notes and unresolved findings;
+- the documents (request, spec, plan, test output, reviews, PR description) and all agent transcripts.
+
+**New run** (top right) starts a run in any listed repository, from a description, a GitHub issue
+number or a spec file, with optional per-run overrides such as `implementer=codex:gpt-5-codex`.
+
+**Which repositories appear**
+
+Repositories are added automatically when you run `factory init` or `factory run` in them. The list is
+stored in `~/.config/factory/repos.yaml`. Manage it by hand with:
+
+```bash
+factory dashboard repos           # list
+factory dashboard add [path]      # add (default: the current repository)
+factory dashboard remove [path]   # remove from the board (its runs are untouched)
+```
+
+**Security**
+
+The server only listens on `127.0.0.1`, so other machines cannot reach it. It refuses requests whose
+`Host` is not local, and actions (approve, revise, abort, resume, new run) need a token that only the
+page served by the dashboard has, so other websites you visit cannot trigger them. Actions are
+performed by running the `factory` command itself in the repository.
+
+---
+
+## 8. Gates: approve, revise, abort
 
 | Gate | When it pauses | `approve` | `revise "<text>"` |
 |---|---|---|---|
@@ -235,7 +295,7 @@ other way round.
 
 ---
 
-## 8. Choosing agents and models
+## 9. Choosing agents and models
 
 Settings are layered (later wins):
 
@@ -272,7 +332,7 @@ generated `.factory/config.yaml` and the [README](../README.md#configure).
 
 ---
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
@@ -283,4 +343,6 @@ generated `.factory/config.yaml` and the [README](../README.md#configure).
 | Codex `model is not supported` | give Codex a model your account supports, e.g. `--set implementer=codex:<model>` |
 | Status `interrupted` | the background worker died (crash, reboot): `factory resume` |
 | PR step fails | check `gh auth status` and that `origin` points to GitHub, then `factory resume` |
+| Dashboard won't start: "port in use?" | another program uses 7788: `factory dashboard start --port 8080` |
+| A repository is missing from the dashboard | `factory dashboard add /path/to/repo` |
 | Tests run the wrong commands | set `commands:` in `.factory/config.yaml`; `factory config` shows what is used |

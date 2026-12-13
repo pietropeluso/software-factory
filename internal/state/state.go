@@ -75,6 +75,26 @@ type Task struct {
 	Feedback   string `json:"feedback,omitempty"`
 }
 
+// Role statuses.
+const (
+	RoleRunning = "running"
+	RoleDone    = "done"
+	RoleFailed  = "failed"
+)
+
+// RoleState tracks a role's agent calls for status displays.
+type RoleState struct {
+	Status   string    `json:"status"`
+	Agent    string    `json:"agent"`
+	Model    string    `json:"model,omitempty"`
+	Calls    int       `json:"calls"`
+	Running  int       `json:"running,omitempty"` // calls in flight (parallel tasks)
+	Started  time.Time `json:"started"`
+	Finished time.Time `json:"finished,omitempty"`
+	LastLog  string    `json:"last_log,omitempty"`
+	Error    string    `json:"error,omitempty"`
+}
+
 type Usage struct {
 	InputTokens  int `json:"input_tokens"`
 	OutputTokens int `json:"output_tokens"`
@@ -85,30 +105,32 @@ type Usage struct {
 func (u Usage) Total() int { return u.InputTokens + u.OutputTokens }
 
 type State struct {
-	ID           string           `json:"id"`
-	Repo         string           `json:"repo"`
-	Branch       string           `json:"branch"`
-	BaseBranch   string           `json:"base_branch"`
-	BaseCommit   string           `json:"base_commit"`
-	Worktree     string           `json:"worktree"`
-	Input        Input            `json:"input"`
-	Sets         []string         `json:"sets,omitempty"`
-	Stage        string           `json:"stage"`
-	Status       string           `json:"status"`
-	Gate         *Gate            `json:"gate,omitempty"`
-	Feedback     string           `json:"feedback,omitempty"`
-	Findings     string           `json:"findings,omitempty"` // pending findings for the fix stage
-	FixIter      int              `json:"fix_iteration"`
-	TestsWritten bool             `json:"tests_written,omitempty"`
-	Tasks        map[string]*Task `json:"tasks,omitempty"`
-	Usage        Usage            `json:"usage"`
-	BudgetExtra  int              `json:"budget_extra,omitempty"`
-	LogSeq       int              `json:"log_seq"`
-	PID          int              `json:"pid,omitempty"`
-	Error        string           `json:"error,omitempty"`
-	PRURL        string           `json:"pr_url,omitempty"`
-	Created      time.Time        `json:"created"`
-	Updated      time.Time        `json:"updated"`
+	ID           string                `json:"id"`
+	Repo         string                `json:"repo"`
+	Branch       string                `json:"branch"`
+	BaseBranch   string                `json:"base_branch"`
+	BaseCommit   string                `json:"base_commit"`
+	Worktree     string                `json:"worktree"`
+	Title        string                `json:"title,omitempty"`
+	Input        Input                 `json:"input"`
+	Sets         []string              `json:"sets,omitempty"`
+	Stage        string                `json:"stage"`
+	Status       string                `json:"status"`
+	Gate         *Gate                 `json:"gate,omitempty"`
+	Feedback     string                `json:"feedback,omitempty"`
+	Findings     string                `json:"findings,omitempty"` // pending findings for the fix stage
+	FixIter      int                   `json:"fix_iteration"`
+	TestsWritten bool                  `json:"tests_written,omitempty"`
+	Tasks        map[string]*Task      `json:"tasks,omitempty"`
+	Roles        map[string]*RoleState `json:"roles,omitempty"`
+	Usage        Usage                 `json:"usage"`
+	BudgetExtra  int                   `json:"budget_extra,omitempty"`
+	LogSeq       int                   `json:"log_seq"`
+	PID          int                   `json:"pid,omitempty"`
+	Error        string                `json:"error,omitempty"`
+	PRURL        string                `json:"pr_url,omitempty"`
+	Created      time.Time             `json:"created"`
+	Updated      time.Time             `json:"updated"`
 
 	mu sync.Mutex `json:"-"`
 }
@@ -264,4 +286,13 @@ func (s *State) WorkerAlive() bool {
 		return false
 	}
 	return p.Signal(syscall.Signal(0)) == nil
+}
+
+// Interrupted reports a run that claims to be running but has no live worker
+// (crash, reboot). Brief gaps while a worker starts are tolerated.
+func (s *State) Interrupted() bool {
+	if s.Status != StatusRunning || s.WorkerAlive() {
+		return false
+	}
+	return time.Since(s.Updated) > 15*time.Second
 }

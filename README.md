@@ -41,6 +41,7 @@ factory wait            # blocks until a gate, the end, or --max (default 8m)
 factory approve         # continue past a gate
 factory revise "split the migration into its own task"
 factory status | logs [id] [name] | abort [id] | resume [id]
+factory dashboard start --open    # live kanban of all runs across repositories
 ```
 
 Run ids can be abbreviated to a unique prefix. With no id, the latest run is used.

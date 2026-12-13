@@ -11,6 +11,7 @@ import (
 
 	"swf/internal/config"
 	"swf/internal/gitx"
+	"swf/internal/registry"
 	"swf/internal/state"
 )
 
@@ -56,8 +57,15 @@ func Create(repo string, in state.Input, sets []string) (*state.State, error) {
 		label = strings.TrimSuffix(filepath.Base(in.Path), filepath.Ext(in.Path))
 	}
 	id := time.Now().Format("20060102-150405") + "-" + slug(label, 28)
+	title := strings.TrimSpace(strings.SplitN(strings.TrimSpace(in.Text), "\n", 2)[0])
+	switch {
+	case in.Kind == "issue":
+		title = fmt.Sprintf("Issue #%d", in.Issue)
+	case len(title) > 90:
+		title = title[:87] + "..."
+	}
 	st := &state.State{
-		ID: id, Repo: repo, Branch: "factory/" + id, BaseBranch: base, BaseCommit: baseCommit,
+		ID: id, Title: strings.TrimLeft(title, "# "), Repo: repo, Branch: "factory/" + id, BaseBranch: base, BaseCommit: baseCommit,
 		Worktree: filepath.Join(state.WorktreesDir(repo), id),
 		Input:    in, Sets: sets, Stage: state.StageIntake, Status: state.StatusRunning,
 		Tasks: map[string]*state.Task{}, Created: time.Now(),
@@ -68,6 +76,7 @@ func Create(repo string, in state.Input, sets []string) (*state.State, error) {
 	if err := st.Save(); err != nil {
 		return nil, err
 	}
+	_, _ = registry.Add(repo)
 	return st, nil
 }
 

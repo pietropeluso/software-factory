@@ -22,10 +22,11 @@ import (
 	"swf/internal/hostcmd"
 	"swf/internal/pipeline"
 	"swf/internal/prompts"
+	"swf/internal/registry"
 	"swf/internal/state"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 const usage = `factory — software development factory
 
@@ -40,6 +41,7 @@ Usage:
   factory revise [id] "<feedback>"
   factory abort [id]
   factory resume [id]
+  factory dashboard [start|stop|status|open|repos|add|remove]
   factory version
 
 --set examples:
@@ -78,6 +80,8 @@ func main() {
 		err = cmdAbort(args)
 	case "resume":
 		err = cmdResume(args)
+	case "dashboard":
+		err = cmdDashboard(args)
 	case "__worker":
 		err = cmdWorker(args)
 	case "version", "--version", "-v":
@@ -195,6 +199,9 @@ func cmdInit(args []string) error {
 			return err
 		}
 		fmt.Println("wrote", cfgPath)
+	}
+	if added, err := registry.Add(repo); err == nil && added {
+		fmt.Println("added to the dashboard's repository list:", registry.Path())
 	}
 	if changed, err := gitx.AppendLines(filepath.Join(repo, ".gitignore"), ".factory/runs/", ".factory/worktrees/"); err != nil {
 		return err
@@ -385,12 +392,7 @@ func cmdWait(args []string) error {
 }
 
 // workerGone: running, but no live worker (crashed or machine slept and process died).
-func workerGone(st *state.State) bool {
-	if st.Status != state.StatusRunning || st.WorkerAlive() {
-		return false
-	}
-	return time.Since(st.Updated) > 15*time.Second
-}
+func workerGone(st *state.State) bool { return st.Interrupted() }
 
 func printStatus(st *state.State, withLog bool) {
 	status := st.Status

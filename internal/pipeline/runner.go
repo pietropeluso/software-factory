@@ -155,9 +155,39 @@ func (r *Runner) callAgent(ctx context.Context, c call) (string, error) {
 	logPath := r.St.NextLog(name)
 	r.logf("%s → %s/%s (log: %s)", name, rc.Agent, orDefault(rc.Model, "default"), filepath.Base(logPath))
 	start := time.Now()
+	_ = r.St.Update(func(s *state.State) {
+		if s.Roles == nil {
+			s.Roles = map[string]*state.RoleState{}
+		}
+		rs := s.Roles[c.role]
+		if rs == nil {
+			rs = &state.RoleState{}
+			s.Roles[c.role] = rs
+		}
+		if rs.Running == 0 {
+			rs.Started = start
+		}
+		rs.Status, rs.Agent, rs.Model, rs.Error = state.RoleRunning, rc.Agent, rc.Model, ""
+		rs.Running++
+		rs.Calls++
+		rs.LastLog = filepath.Base(logPath)
+	})
 	res, err := a.Run(ctx, agent.Request{
 		Role: c.role, Model: rc.Model, WorkDir: c.workdir, Prompt: c.prompt,
 		ReadOnly: c.readOnly, TmpDir: tmp, LogPath: logPath, RunID: r.St.ID,
+	})
+	_ = r.St.Update(func(s *state.State) {
+		rs := s.Roles[c.role]
+		rs.Running--
+		switch {
+		case err != nil:
+			rs.Status, rs.Error = state.RoleFailed, err.Error()
+		case rs.Running == 0:
+			rs.Status = state.RoleDone
+		}
+		if rs.Running == 0 {
+			rs.Finished = time.Now()
+		}
 	})
 	if err != nil {
 		return "", fmt.Errorf("%s (%s): %w", name, rc.Agent, err)

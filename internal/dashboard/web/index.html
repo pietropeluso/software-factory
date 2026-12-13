@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --ink: #1c1d1f; --muted: #6b6e75; --faint: #9a9da3;
+    --line: #e3e3df; --lane: #efefeb; --accent: #3b5bdb; --accent-ink: #ffffff;
+    --warn: #b35c00; --warn-bg: #fff4e5; --bad: #c92a2a; --bad-bg: #fff0f0;
+    --good: #2b8a3e; --good-bg: #ebfbee; --run: #3b5bdb; --run-bg: #edf2ff;
+    --shadow: 0 1px 2px rgba(0,0,0,.06), 0 1px 1px rgba(0,0,0,.03);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141517; --panel: #1d1f22; --ink: #e9eaec; --muted: #9a9ea6; --faint: #6c7078;
+      --line: #2c2f34; --lane: #191a1d; --accent: #748ffc; --accent-ink: #0f1115;
+      --warn: #ffa94d; --warn-bg: #2b2012; --bad: #ff8787; --bad-bg: #2c1717;
+      --good: #69db7c; --good-bg: #142516; --run: #91a7ff; --run-bg: #1a2033;
+      --shadow: 0 1px 2px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--ink);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  a { color: var(--accent); }
+
+  /* Header */
+  header { flex: none; z-index: 20; display: flex; align-items: center; gap: 16px;
+    padding: 12px 20px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+  .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .conn.live i { background: var(--good); }
+  .conn.down i { background: var(--bad); }
+  .summary { display: flex; gap: 14px; font-size: 13px; color: var(--muted); }
+  .summary b { color: var(--ink); font-weight: 600; }
+  .summary .attn b { color: var(--warn); }
+  .spacer { flex: 1; }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
+  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 7px; padding: 6px 12px;
+    cursor: pointer; box-shadow: var(--shadow); }
+  .btn:hover { border-color: var(--faint); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .btn.danger { color: var(--bad); }
+  .btn.small { padding: 3px 9px; font-size: 12px; }
+  .btn:disabled { opacity: .55; cursor: default; }
+
+  /* Board */
+  main { flex: 1; min-height: 0; padding: 0 20px 40px; overflow: auto; }
+  .board { --cols: 8; min-width: calc(var(--cols) * 150px); }
+  .colhead { position: sticky; top: 0; z-index: 10; display: grid; grid-template-columns: repeat(var(--cols), 1fr);
+    gap: 10px; padding: 10px 0 8px; background: var(--bg); }
+  .colhead div { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em;
+    padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .colhead div.attn { color: var(--warn); }
+  .lane { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--lane); }
+  .lanehead { display: flex; align-items: baseline; gap: 10px; padding: 9px 12px; cursor: pointer; user-select: none; }
+  .lanehead .name { font-weight: 650; }
+  .lanehead .path { font-size: 12px; color: var(--faint); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lanehead .counts { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .lanehead .chev { color: var(--faint); width: 12px; transition: transform .15s; }
+  .lane.collapsed .chev { transform: rotate(-90deg); }
+  .lane.collapsed .cells { display: none; }
+  .lane .err { margin: 0 12px 10px; color: var(--bad); font-size: 13px; }
+  .cells { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 10px; padding: 0 10px 10px; }
+  .cell { min-height: 64px; border-radius: 8px; padding: 4px; display: flex; flex-direction: column; gap: 8px; }
+  .cell.attn { background: color-mix(in srgb, var(--warn-bg) 70%, transparent); }
+  .empty-lane { grid-column: 1 / -1; color: var(--faint); font-size: 13px; padding: 6px 4px 4px; }
+
+  /* Cards */
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px 8px;
+    box-shadow: var(--shadow); cursor: pointer; transition: border-color .12s, transform .12s; }
+  .card:hover { border-color: var(--faint); }
+  .card.sel { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .card.attn { border-left: 3px solid var(--warn); }
+  .card.bad { border-left: 3px solid var(--bad); }
+  .card.good { border-left: 3px solid var(--good); }
+  .card .title { font-weight: 600; font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card .act { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; color: var(--muted); }
+  .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+  .dot.run { background: var(--run); animation: pulse 1.4s ease-in-out infinite; }
+  .dot.attn { background: var(--warn); }
+  .dot.bad { background: var(--bad); }
+  .dot.good { background: var(--good); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .card .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 7px; font-size: 11px; color: var(--faint); }
+  .card .meta span { white-space: nowrap; }
+  .bar { flex: 1; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; max-width: 70px; }
+  .bar span { display: block; height: 100%; background: var(--accent); }
+  .card .pr { font-size: 12px; margin-top: 6px; display: inline-block; }
+
+  /* Drawer */
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.18); z-index: 30; display: none; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 100vw); z-index: 31; background: var(--panel);
+    border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0,0,0,.12); transform: translateX(100%);
+    transition: transform .18s ease; display: flex; flex-direction: column; }
+  .drawer.open { transform: none; }
+  body.drawer-open .scrim { display: block; }
+  .dhead { padding: 16px 20px 12px; border-bottom: 1px solid var(--line); }
+  .dhead .row { display: flex; align-items: flex-start; gap: 10px; }
+  .dhead h2 { margin: 0; font-size: 17px; line-height: 1.3; flex: 1; }
+  .dhead .sub { margin-top: 6px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .dhead .sub code { font-family: var(--mono); font-size: 11.5px; }
+  .close { border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); padding: 0 2px; }
+  .dbody { overflow-y: auto; padding: 14px 20px 30px; flex: 1; }
+  .dbody h3 { margin: 20px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    background: var(--lane); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+  .badge.run { background: var(--run-bg); color: var(--run); border-color: transparent; }
+  .badge.attn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+  .badge.bad { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
+  .badge.good { background: var(--good-bg); color: var(--good); border-color: transparent; }
+
+  .gatebox { border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); background: var(--warn-bg);
+    border-radius: 9px; padding: 12px 14px; }
+  .gatebox.bad { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); background: var(--bad-bg); }
+  .gatebox .msg { margin-bottom: 10px; }
+  .gatebox .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .gatebox textarea { width: 100%; min-height: 70px; margin: 10px 0 8px; padding: 8px; border-radius: 7px;
+    border: 1px solid var(--line); background: var(--panel); resize: vertical; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  .steps { display: flex; gap: 4px; }
+  .step { flex: 1; text-align: center; font-size: 11px; color: var(--faint); }
+  .step i { display: block; height: 5px; border-radius: 3px; background: var(--line); margin-bottom: 5px; }
+  .step.done i { background: var(--good); }
+  .step.done { color: var(--muted); }
+  .step.cur i { background: var(--run); animation: pulse 1.4s ease-in-out infinite; }
+  .step.cur { color: var(--ink); font-weight: 600; }
+  .step.cur.attn i { background: var(--warn); animation: none; }
+  .step.cur.bad i { background: var(--bad); animation: none; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 11px; color: var(--faint); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  td.mono { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .task .files { font-family: var(--mono); font-size: 11.5px; color: var(--faint); margin-top: 2px; }
+  .task .desc { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .findings { font-size: 13px; white-space: pre-wrap; background: var(--lane); border-radius: 7px; padding: 10px 12px; max-height: 260px; overflow: auto; }
+  .links { display: flex; flex-wrap: wrap; gap: 6px; }
+  .links button { border: 1px solid var(--line); background: var(--lane); border-radius: 6px; padding: 3px 9px;
+    font-size: 12px; cursor: pointer; font-family: var(--mono); }
+  .links button:hover { border-color: var(--faint); }
+
+  /* Modals */
+  .modal { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.3); }
+  .modal.open { display: flex; }
+  .mbox { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(560px, 94vw);
+    max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+  .mbox.wide { width: min(980px, 96vw); height: 86vh; }
+  .mhead { display: flex; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); gap: 10px; }
+  .mhead h2 { margin: 0; font-size: 15px; flex: 1; }
+  .mbody { padding: 16px 18px; overflow: auto; }
+  .mbody pre { margin: 0; font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+  .field input, .field textarea, .field select { width: 100%; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); }
+  .field textarea { min-height: 110px; resize: vertical; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: var(--panel); padding: 6px 12px; cursor: pointer; font-size: 13px; }
+  .seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .mfoot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
+  .formerr { color: var(--bad); font-size: 13px; margin-right: auto; align-self: center; }
+
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 50; background: var(--ink); color: var(--bg);
+    padding: 9px 16px; border-radius: 8px; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.25); display: none; max-width: 80vw; }
+  .toast.err { background: var(--bad); color: #fff; }
+
+  .emptystate { max-width: 560px; margin: 70px auto; text-align: center; color: var(--muted); }
+  .emptystate h2 { color: var(--ink); font-size: 18px; }
+  .emptystate code { font-family: var(--mono); background: var(--lane); padding: 2px 6px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Factory</h1>
+  <span class="conn" id="conn"><i></i><span>connecting…</span></span>
+  <div class="summary" id="summary"></div>
+  <div class="spacer"></div>
+  <label class="toggle"><input type="checkbox" id="showOld"> Show runs finished more than 7 days ago</label>
+  <button class="btn primary" id="newRunBtn">New run</button>
+</header>
+<main><div id="board"></div></main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Run details">
+  <div class="dhead" id="dhead"></div>
+  <div class="dbody" id="dbody"></div>
+</aside>
+
+<div class="modal" id="newModal">
+  <div class="mbox">
+    <div class="mhead"><h2>Start a new run</h2><button class="close" data-close>&times;</button></div>
+    <div class="mbody">
+      <div class="field"><label for="nrRepo">Repository</label><select id="nrRepo"></select></div>
+      <div class="field">
+        <label>Input</label>
+        <div class="seg" id="nrKind">
+          <button data-kind="prompt" class="on">Describe it</button>
+          <button data-kind="issue">GitHub issue</button>
+          <button data-kind="spec">Spec file</button>
+        </div>
+      </div>
+      <div class="field" data-for="prompt"><label for="nrText">What should be built?</label>
+        <textarea id="nrText" placeholder="e.g. Add rate limiting to the public API, 100 requests per minute per key"></textarea></div>
+      <div class="field" data-for="issue" hidden><label for="nrIssue">Issue number</label><input id="nrIssue" placeholder="123"></div>
+      <div class="field" data-for="spec" hidden><label for="nrSpec">Spec file path (relative to the repository)</label><input id="nrSpec" placeholder="docs/feature.md"></div>
+      <div class="field"><label for="nrSets">Overrides for this run (optional, one per line)</label>
+        <textarea id="nrSets" style="min-height:60px" placeholder="implementer=codex:gpt-5-codex&#10;docs.enabled=false"></textarea></div>
+    </div>
+    <div class="mfoot"><span class="formerr" id="nrErr"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="nrGo">Start run</button></div>
+  </div>
+</div>
+
+<div class="modal" id="fileModal">
+  <div class="mbox wide">
+    <div class="mhead"><h2 id="fileTitle"></h2><button class="close" data-close>&times;</button></div>
+    <div class="mbody"><pre id="fileBody"></pre></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const TOKEN = "{{TOKEN}}";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+let snap = null;
+let selected = null;           // {repo, id}
+let collapsed = new Set(JSON.parse(localStorage.getItem("factory.collapsed") || "[]"));
+let showOld = localStorage.getItem("factory.showOld") === "1";
+$("#showOld").checked = showOld;
+
+// ---------- live connection ----------
+let ws, retry = 0;
+function connect() {
+  setConn("", "connecting…");
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => { retry = 0; setConn("live", "live"); };
+  ws.onmessage = ev => { snap = JSON.parse(ev.data); render(); refreshDetail(); };
+  ws.onclose = () => {
+    setConn("down", "reconnecting…");
+    setTimeout(connect, Math.min(1000 * 2 ** retry++, 10000));
+  };
+}
+function setConn(cls, text) { const c = $("#conn"); c.className = "conn " + cls; c.lastElementChild.textContent = text; }
+
+// ---------- helpers ----------
+function ago(t) {
+  const s = (Date.now() - new Date(t)) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + "m ago";
+  if (s < 86400) return Math.floor(s / 3600) + "h ago";
+  return Math.floor(s / 86400) + "d ago";
+}
+function tokens(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n); }
+function tone(card) {
+  if (card.column === "needs_you") return "attn";
+  if (card.column === "stopped") return card.status === "aborted" ? "" : "bad";
+  if (card.column === "done") return "good";
+  return "run";
+}
+function visible(card) {
+  if (showOld) return true;
+  if (card.column !== "done" && card.column !== "stopped") return true;
+  return Date.now() - new Date(card.updated) < 7 * 86400 * 1000;
+}
+
+// ---------- board ----------
+function render() {
+  const board = $("#board");
+  if (!snap) return;
+  const cols = snap.columns;
+  let need = 0, active = 0;
+  for (const r of snap.repos) for (const c of r.runs) {
+    if (c.column === "needs_you") need++;
+    else if (!["done", "stopped"].includes(c.column)) active++;
+  }
+  $("#summary").innerHTML =
+    `<span class="${need ? "attn" : ""}"><b>${need}</b> need you</span><span><b>${active}</b> in progress</span><span><b>${snap.repos.length}</b> repos</span>`;
+
+  if (!snap.repos.length) {
+    board.innerHTML = `<div class="emptystate"><h2>No repositories yet</h2>
+      <p>Repositories appear here automatically after you run <code>factory init</code> or <code>factory run</code> in them,
+      or add one with <code>factory dashboard add &lt;path&gt;</code>.</p></div>`;
+    return;
+  }
+  let html = `<div class="board" style="--cols:${cols.length}"><div class="colhead">` +
+    cols.map(c => `<div class="${c.key === "needs_you" ? "attn" : ""}" title="${esc(c.hint)}">${esc(c.title)}</div>`).join("") + `</div>`;
+  for (const lane of snap.repos) {
+    const runs = lane.runs.filter(visible);
+    const need = runs.filter(r => r.column === "needs_you").length;
+    const act = runs.filter(r => !["needs_you", "done", "stopped"].includes(r.column)).length;
+    const isCol = collapsed.has(lane.key);
+    html += `<section class="lane ${isCol ? "collapsed" : ""}" data-lane="${lane.key}">
+      <div class="lanehead" data-toggle="${lane.key}"><span class="chev">▾</span><span class="name">${esc(lane.name)}</span>
+      <span class="path">${esc(lane.path)}</span>
+      <span class="counts">${need ? `<span class="badge attn">${need} need you</span> ` : ""}${act} in progress · ${lane.runs.length} total</span></div>`;
+    if (lane.error) html += `<div class="err">${esc(lane.error)}</div>`;
+    html += `<div class="cells">`;
+    if (!runs.length) html += `<div class="empty-lane">No runs to show. Start one with “New run”.</div>`;
+    else for (const col of cols) {
+      const cards = runs.filter(r => r.column === col.key);
+      html += `<div class="cell ${col.key === "needs_you" && cards.length ? "attn" : ""}">` + cards.map(cardHTML).join("") + `</div>`;
+    }
+    html += `</div></section>`;
+  }
+  board.innerHTML = html + `</div>`;
+}
+
+function cardHTML(c) {
+  const t = tone(c);
+  const sel = selected && selected.repo === c.repo && selected.id === c.id ? "sel" : "";
+  const cls = t === "attn" ? "attn" : t === "bad" ? "bad" : t === "good" ? "good" : "";
+  const pct = c.tasks_total ? Math.round(100 * c.tasks_done / c.tasks_total) : 0;
+  return `<div class="card ${cls} ${sel}" data-repo="${c.repo}" data-id="${esc(c.id)}" tabindex="0">
+    <div class="title">${esc(c.title)}</div>
+    <div class="act"><span class="dot ${t}"></span><span>${esc(c.activity)}</span></div>
+    <div class="meta">
+      ${c.tasks_total ? `<span class="bar" title="${c.tasks_done}/${c.tasks_total} tasks"><span style="width:${pct}%"></span></span><span>${c.tasks_done}/${c.tasks_total}</span>` : ""}
+      ${c.fix_rounds ? `<span title="automatic fix rounds">↻${c.fix_rounds}</span>` : ""}
+      <span title="tokens used">${tokens(c.tokens)} tok</span>
+      <span class="age" style="margin-left:auto" title="${esc(new Date(c.updated).toLocaleString())}">${ago(c.updated)}</span>
+    </div>
+    ${c.pr_url ? `<a class="pr" href="${esc(c.pr_url)}" target="_blank" rel="noopener">Pull request ↗</a>` : ""}
+  </div>`;
+}
+
+$("#board").addEventListener("click", e => {
+  if (e.target.closest("a")) return;
+  const tog = e.target.closest("[data-toggle]");
+  if (tog) {
+    const k = tog.dataset.toggle;
+    collapsed.has(k) ? collapsed.delete(k) : collapsed.add(k);
+    localStorage.setItem("factory.collapsed", JSON.stringify([...collapsed]));
+    render(); return;
+  }
+  const card = e.target.closest(".card");
+  if (card) openDetail(card.dataset.repo, card.dataset.id);
+});
+$("#board").addEventListener("keydown", e => {
+  const card = e.target.closest(".card");
+  if (card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openDetail(card.dataset.repo, card.dataset.id); }
+});
+$("#showOld").onchange = e => { showOld = e.target.checked; localStorage.setItem("factory.showOld", showOld ? "1" : "0"); render(); };
+
+// ---------- detail drawer ----------
+let detail = null, lastUpdated = null, reviseDraft = "";
+
+async function openDetail(repo, id) {
+  selected = { repo, id };
+  lastUpdated = null;
+  document.body.classList.add("drawer-open");
+  $("#drawer").classList.add("open");
+  render();
+  await loadDetail();
+}
+function closeDetail() {
+  selected = null; detail = null;
+  document.body.classList.remove("drawer-open");
+  $("#drawer").classList.remove("open");
+  render();
+}
+$("#scrim").onclick = closeDetail;
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  const m = document.querySelector(".modal.open");
+  if (m) m.classList.remove("open"); else if (selected) closeDetail();
+});
+
+async function loadDetail() {
+  if (!selected) return;
+  const r = await fetch(`/api/run?repo=${encodeURIComponent(selected.repo)}&id=${encodeURIComponent(selected.id)}`);
+  if (!r.ok) { $("#dbody").innerHTML = `<p>Run not found.</p>`; return; }
+  detail = await r.json();
+  lastUpdated = detail.updated;
+  renderDetail();
+}
+function refreshDetail() {
+  if (!selected || !snap) return;
+  for (const l of snap.repos) for (const c of l.runs)
+    if (l.key === selected.repo && c.id === selected.id && c.updated !== lastUpdated) { loadDetail(); return; }
+}
+
+const STEPS = [["Spec", ["intake", "spec"]], ["Plan", ["plan"]], ["Code", ["implement", "fix"]], ["Test", ["test"]],
+               ["Review", ["review"]], ["Docs", ["docs"]], ["PR", ["pre_pr", "deliver"]]];
+
+function stepsHTML(d) {
+  let cur = STEPS.findIndex(s => s[1].includes(d.stage));
+  if (d.gate_kind === "plan") cur = 1;          // the stage pointer has already moved on; the plan is what waits
+  if (d.gate_kind === "pre_pr") cur = STEPS.length - 1;
+  if (d.status === "done") cur = STEPS.length;
+  const t = d.column === "needs_you" ? "attn" : d.column === "stopped" ? "bad" : "";
+  return `<div class="steps">` + STEPS.map(([name], i) =>
+    `<div class="step ${i < cur ? "done" : i === cur ? "cur " + t : ""}"><i></i>${name}${i === cur && d.stage === "fix" ? " (fix)" : ""}</div>`).join("") + `</div>`;
+}
+
+function statusBadge(d) {
+  const map = { running: ["run", "Running"], gated: ["attn", "Needs you"], done: ["good", "PR open"],
+    failed: ["bad", "Failed"], interrupted: ["bad", "Interrupted"], aborted: ["", "Aborted"] };
+  const [cls, label] = map[d.status] || ["", d.status];
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+
+const ROLE_BADGE = { running: ["run", "running"], done: ["good", "done"], failed: ["bad", "failed"],
+  not_started: ["", "not started"], disabled: ["", "disabled"] };
+const TASK_BADGE = { running: ["run", "coding"], done: ["good", "merged"], pending: ["", "pending"], merge_failed: ["bad", "conflict"] };
+
+function renderDetail() {
+  const d = detail;
+  if (!d) return;
+  $("#dhead").innerHTML = `<div class="row"><h2>${esc(d.title)}</h2>${statusBadge(d)}<button class="close" id="dclose" aria-label="Close">&times;</button></div>
+    <div class="sub"><span>${esc(d.repo_name)}</span><span><code>${esc(d.branch)}</code> → <code>${esc(d.base_branch)}</code></span>
+    <span>${tokens(d.tokens)} tokens</span><span>started ${ago(d.created)}</span>
+    ${d.pr_url ? `<a href="${esc(d.pr_url)}" target="_blank" rel="noopener">Pull request ↗</a>` : ""}</div>`;
+  $("#dclose").onclick = closeDetail;
+
+  let h = "";
+  // Action box
+  if (d.status === "gated") {
+    const canRevise = d.actions.includes("revise");
+    h += `<div class="gatebox"><div class="msg"><b>${esc(d.activity)}.</b> ${esc(d.gate_message)}</div>
+      ${canRevise ? `<textarea id="revText" placeholder="Feedback for a revision (what should change?)">${esc(reviseDraft)}</textarea>` : ""}
+      <div class="btns">
+        <button class="btn primary" data-act="approve">Approve</button>
+        ${canRevise ? `<button class="btn" data-act="revise">Revise with feedback</button>` : ""}
+        <button class="btn danger" data-act="abort">Abort run</button>
+      </div>
+      <div class="hint">${gateHint(d.gate_kind)}</div></div>`;
+  } else if (d.actions.includes("resume")) {
+    h += `<div class="gatebox bad"><div class="msg"><b>${esc(d.activity)}.</b> ${esc(d.error || "")}</div>
+      <div class="btns"><button class="btn primary" data-act="resume">Resume</button><button class="btn danger" data-act="abort">Abort run</button></div>
+      <div class="hint">Fix the cause first (see the worker log and the failing agent's log below), then resume. Finished steps are not repeated.</div></div>`;
+  }
+
+  h += `<h3>Progress</h3>${stepsHTML(d)}<div class="hint">${esc(d.activity)}${d.fix_rounds ? ` · ${d.fix_rounds} automatic fix round(s)` : ""}</div>`;
+
+  if (d.tasks.length) {
+    h += `<h3>Tasks (${d.tasks_done}/${d.tasks_total})</h3><table>` + d.tasks.map(t => {
+      const [cls, label] = TASK_BADGE[t.status] || ["", t.status];
+      return `<tr class="task"><td style="width:42px" class="mono">${esc(t.id)}</td><td><div><b>${esc(t.title)}</b></div>
+        ${t.description ? `<div class="desc">${esc(t.description)}</div>` : ""}
+        ${t.files?.length ? `<div class="files">${t.files.map(esc).join(" · ")}</div>` : ""}
+        ${t.depends_on?.length ? `<div class="files">after ${t.depends_on.map(esc).join(", ")}</div>` : ""}</td>
+        <td style="width:90px;text-align:right"><span class="badge ${cls}">${label}</span></td></tr>`;
+    }).join("") + `</table>`;
+  }
+
+  h += `<h3>Roles</h3><table><tr><th>Role</th><th>Agent / model</th><th>Status</th><th>Calls</th><th></th></tr>` +
+    d.roles.map(r => {
+      const [cls, label] = ROLE_BADGE[r.status] || ["", r.status];
+      return `<tr><td>${esc(r.role)}</td><td class="mono">${esc(r.agent || "")}${r.model ? " / " + esc(r.model) : ""}</td>
+        <td><span class="badge ${cls}" ${r.error ? `title="${esc(r.error)}"` : ""}>${label}</span></td><td>${r.calls || ""}</td>
+        <td style="text-align:right">${r.last_log ? `<button class="btn small" data-file="logs/${esc(r.last_log)}">log</button>` : ""}</td></tr>`;
+    }).join("") + `</table>`;
+
+  if (d.open_findings) h += `<h3>Unresolved findings</h3><div class="findings">${esc(d.open_findings)}</div>`;
+  if (d.minor_findings) h += `<h3>Non-blocking review notes</h3><div class="findings">${esc(d.minor_findings)}</div>`;
+
+  h += `<h3>Request</h3><div class="findings">${esc(d.input)}</div>`;
+  if (d.artifacts.length) h += `<h3>Documents</h3><div class="links">` + d.artifacts.map(a => `<button data-file="${esc(a)}">${esc(a)}</button>`).join("") + `</div>`;
+  if (d.logs.length) h += `<h3>Agent transcripts</h3><div class="links">` + d.logs.map(l => `<button data-file="logs/${esc(l)}">${esc(l.replace(/\.log$/, ""))}</button>`).join("") + `</div>`;
+  h += `<h3>Location</h3><div class="hint"><code>${esc(d.repo_path)}</code><br>worktree: <code>${esc(d.worktree)}</code><br>run id: <code>${esc(d.id)}</code></div>`;
+
+  const keepScroll = $("#dbody").scrollTop;
+  $("#dbody").innerHTML = h;
+  $("#dbody").scrollTop = keepScroll;
+  const rt = $("#revText");
+  if (rt) rt.oninput = () => { reviseDraft = rt.value; };
+}
+
+function gateHint(kind) {
+  return {
+    plan: "Read the spec and plan under Documents before approving. Revise re-runs the spec and plan with your feedback.",
+    pre_pr: "Approve pushes the branch and opens the pull request. Revise runs another fix round with your requested changes.",
+    fix_limit: "Approve continues with the open issues listed in the PR. Revise starts new fix rounds with your guidance.",
+    merge_failed: "Approve redoes the remaining tasks one at a time. Revise does the same with your guidance.",
+    budget: "Approve allows another full token budget for this run.",
+  }[kind] || "";
+}
+
+$("#dbody").addEventListener("click", async e => {
+  const f = e.target.closest("[data-file]");
+  if (f) return showFile(f.dataset.file);
+  const a = e.target.closest("[data-act]");
+  if (!a || !detail) return;
+  const act = a.dataset.act;
+  const body = { repo: detail.repo, id: detail.id, action: act };
+  if (act === "revise") {
+    body.feedback = ($("#revText")?.value || "").trim();
+    if (!body.feedback) { toast("Write the feedback first.", true); $("#revText")?.focus(); return; }
+  }
+  if (act === "abort" && !confirm("Abort this run? Its worktree is removed; the branch is kept.")) return;
+  a.disabled = true;
+  const ok = await post("/api/action", body);
+  a.disabled = false;
+  if (ok) { if (act === "revise") reviseDraft = ""; loadDetail(); }
+});
+
+async function showFile(name) {
+  const r = await fetch(`/api/file?repo=${encodeURIComponent(detail.repo)}&id=${encodeURIComponent(detail.id)}&name=${encodeURIComponent(name)}`);
+  $("#fileTitle").textContent = name;
+  $("#fileBody").textContent = r.ok ? await r.text() : "Could not load the file.";
+  $("#fileModal").classList.add("open");
+}
+
+// ---------- new run ----------
+let kind = "prompt";
+$("#newRunBtn").onclick = () => {
+  const sel = $("#nrRepo");
+  sel.innerHTML = (snap?.repos || []).map(r => `<option value="${r.key}">${esc(r.name)} — ${esc(r.path)}</option>`).join("");
+  if (selected) sel.value = selected.repo;
+  $("#nrErr").textContent = "";
+  $("#newModal").classList.add("open");
+  setTimeout(() => $("#nrText").focus(), 30);
+};
+$("#nrKind").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  kind = b.dataset.kind;
+  for (const x of $("#nrKind").children) x.classList.toggle("on", x === b);
+  for (const f of document.querySelectorAll("#newModal [data-for]")) f.hidden = f.dataset.for !== kind;
+};
+$("#nrGo").onclick = async () => {
+  if (!$("#nrRepo").value) { $("#nrErr").textContent = "No repository registered yet."; return; }
+  const body = { repo: $("#nrRepo").value, kind, text: $("#nrText").value, issue: $("#nrIssue").value, spec: $("#nrSpec").value,
+    sets: $("#nrSets").value.split("\n").map(s => s.trim()).filter(Boolean) };
+  $("#nrGo").disabled = true; $("#nrErr").textContent = "Starting…";
+  const res = await post("/api/start", body, true);
+  $("#nrGo").disabled = false;
+  if (res.ok) {
+    $("#newModal").classList.remove("open");
+    $("#nrText").value = ""; $("#nrIssue").value = ""; $("#nrSpec").value = "";
+    toast("Run started.");
+  } else $("#nrErr").textContent = res.error;
+};
+for (const m of document.querySelectorAll(".modal")) {
+  m.addEventListener("click", e => { if (e.target === m || e.target.closest("[data-close]")) m.classList.remove("open"); });
+}
+
+async function post(url, body, quiet) {
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-Factory-Token": TOKEN }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { if (!quiet) toast(j.error || "Request failed", true); return { ok: false, error: j.error || "Request failed" }; }
+    if (!quiet) toast("Done.");
+    return { ok: true, ...j };
+  } catch (e) { if (!quiet) toast("Dashboard server not reachable", true); return { ok: false, error: "Dashboard server not reachable" }; }
+}
+
+let toastT;
+function toast(msg, err) {
+  const t = $("#toast"); t.textContent = msg; t.className = "toast" + (err ? " err" : ""); t.style.display = "block";
+  clearTimeout(toastT); toastT = setTimeout(() => t.style.display = "none", 3500);
+}
+
+setInterval(() => { if (snap) render(); }, 30000); // keep "x minutes ago" fresh
+connect();
+</script>
+</body>
+</html>
