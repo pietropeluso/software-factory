@@ -153,7 +153,7 @@ func (r *Runner) callAgent(ctx context.Context, c call) (string, error) {
 		name = c.role
 	}
 	logPath := r.St.NextLog(name)
-	r.logf("%s → %s/%s (log: %s)", name, rc.Agent, orDefault(rc.Model, "default"), filepath.Base(logPath))
+	r.logf("%s → %s/%s effort=%s (log: %s)", name, rc.Agent, orDefault(rc.Model, "default"), orDefault(rc.Effort, "default"), filepath.Base(logPath))
 	start := time.Now()
 	_ = r.St.Update(func(s *state.State) {
 		if s.Roles == nil {
@@ -167,13 +167,13 @@ func (r *Runner) callAgent(ctx context.Context, c call) (string, error) {
 		if rs.Running == 0 {
 			rs.Started = start
 		}
-		rs.Status, rs.Agent, rs.Model, rs.Error = state.RoleRunning, rc.Agent, rc.Model, ""
+		rs.Status, rs.Agent, rs.Model, rs.Effort, rs.Error = state.RoleRunning, rc.Agent, rc.Model, rc.Effort, ""
 		rs.Running++
 		rs.Calls++
 		rs.LastLog = filepath.Base(logPath)
 	})
 	res, err := a.Run(ctx, agent.Request{
-		Role: c.role, Model: rc.Model, WorkDir: c.workdir, Prompt: c.prompt,
+		Role: c.role, Model: rc.Model, Effort: rc.Effort, WorkDir: c.workdir, Prompt: c.prompt,
 		ReadOnly: c.readOnly, TmpDir: tmp, LogPath: logPath, RunID: r.St.ID,
 	})
 	_ = r.St.Update(func(s *state.State) {

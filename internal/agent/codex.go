@@ -42,6 +42,9 @@ func (a *codexAgent) Run(ctx context.Context, req Request) (*Result, error) {
 	if req.Model != "" {
 		argv = append(argv, "-m", req.Model)
 	}
+	if req.Effort != "" {
+		argv = append(argv, "-c", fmt.Sprintf("model_reasoning_effort=%q", req.Effort))
+	}
 	argv = append(argv, a.cfg.Args...)
 	argv = append(argv, "-") // prompt from stdin
 

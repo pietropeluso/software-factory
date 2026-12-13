@@ -32,7 +32,7 @@ const usage = `factory — software development factory
 
 Usage:
   factory init [--no-claude] [--no-codex] [--prompts] [--force]
-  factory config [--set role=agent:model]... [--path]
+  factory config [--set role=agent:model[@effort]]... [--path]
   factory run "<request>" | --issue <n> | --spec <file>  [--set k=v]... [--foreground]
   factory wait [id] [--max 8m]
   factory status [id] [--json]
@@ -45,7 +45,8 @@ Usage:
   factory version
 
 --set examples:
-  --set implementer=codex:gpt-5-codex   assign an agent (and model) to a role
+  --set implementer=codex:gpt-5-codex@high   assign agent, exact model (and effort) to a role
+  --set reviewer.effort=xhigh           change a role's reasoning level
   --set docs.enabled=false              disable an optional role (security, docs)
   --set pipeline.max_parallel_tasks=1   any config key
 

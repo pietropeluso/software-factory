@@ -24,7 +24,7 @@ func (a *cliAgent) Run(ctx context.Context, req Request) (*Result, error) {
 	}
 	_ = os.Remove(outputFile)
 
-	repl := strings.NewReplacer("{model}", req.Model, "{prompt_file}", promptFile,
+	repl := strings.NewReplacer("{model}", req.Model, "{effort}", req.Effort, "{prompt_file}", promptFile,
 		"{output_file}", outputFile, "{workdir}", req.WorkDir, "{role}", req.Role)
 	usesPromptFile := false
 	var argv []string

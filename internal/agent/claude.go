@@ -28,6 +28,9 @@ func (a *claudeAgent) Run(ctx context.Context, req Request) (*Result, error) {
 	if req.Model != "" {
 		argv = append(argv, "--model", req.Model)
 	}
+	if req.Effort != "" {
+		argv = append(argv, "--effort", req.Effort)
+	}
 	if req.ReadOnly {
 		// Text-only roles may read the repository but not change it.
 		argv = append(argv, "--permission-mode", "dontAsk", "--allowedTools", "Read,Grep,Glob")

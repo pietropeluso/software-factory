@@ -26,6 +26,7 @@ type RoleView struct {
 	Enabled  bool      `json:"enabled"`
 	Agent    string    `json:"agent"`
 	Model    string    `json:"model"`
+	Effort   string    `json:"effort,omitempty"`
 	Status   string    `json:"status"` // not_started | running | done | failed | disabled
 	Calls    int       `json:"calls"`
 	Started  time.Time `json:"started,omitempty"`
@@ -88,10 +89,13 @@ func BuildDetail(repoPath string, st *state.State) *Detail {
 		rv := RoleView{Role: role, Enabled: true, Status: "not_started"}
 		if cfg != nil {
 			rc := cfg.Roles[role]
-			rv.Agent, rv.Model, rv.Enabled = rc.Agent, rc.Model, rc.IsEnabled()
+			rv.Agent, rv.Model, rv.Effort, rv.Enabled = rc.Agent, rc.Model, rc.Effort, rc.IsEnabled()
 		}
 		if rs := st.Roles[role]; rs != nil {
 			rv.Agent, rv.Model, rv.Status, rv.Calls = rs.Agent, rs.Model, rs.Status, rs.Calls
+			if rs.Effort != "" {
+				rv.Effort = rs.Effort
+			}
 			rv.Started, rv.Finished, rv.LastLog, rv.Error = rs.Started, rs.Finished, rs.LastLog, rs.Error
 		} else if !rv.Enabled {
 			rv.Status = "disabled"

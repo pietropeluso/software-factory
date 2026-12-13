@@ -654,7 +654,7 @@ func (r *Runner) prBody() (string, error) {
 	roles := make([]string, 0, len(r.Cfg.Roles))
 	for role, rc := range r.Cfg.Roles {
 		if rc.IsEnabled() {
-			roles = append(roles, fmt.Sprintf("%s=%s/%s", role, rc.Agent, orDefault(rc.Model, "default")))
+			roles = append(roles, fmt.Sprintf("%s=%s/%s@%s", role, rc.Agent, orDefault(rc.Model, "default"), orDefault(rc.Effort, "default")))
 		}
 	}
 	sort.Strings(roles)

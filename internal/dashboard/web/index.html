@@ -452,10 +452,10 @@ function renderDetail() {
     }).join("") + `</table>`;
   }
 
-  h += `<h3>Roles</h3><table><tr><th>Role</th><th>Agent / model</th><th>Status</th><th>Calls</th><th></th></tr>` +
+  h += `<h3>Roles</h3><table><tr><th>Role</th><th>Agent / model / effort</th><th>Status</th><th>Calls</th><th></th></tr>` +
     d.roles.map(r => {
       const [cls, label] = ROLE_BADGE[r.status] || ["", r.status];
-      return `<tr><td>${esc(r.role)}</td><td class="mono">${esc(r.agent || "")}${r.model ? " / " + esc(r.model) : ""}</td>
+      return `<tr><td>${esc(r.role)}</td><td class="mono">${esc(r.agent || "")}${r.model ? " / " + esc(r.model) : ""}${r.effort ? " / " + esc(r.effort) : ""}</td>
         <td><span class="badge ${cls}" ${r.error ? `title="${esc(r.error)}"` : ""}>${label}</span></td><td>${r.calls || ""}</td>
         <td style="text-align:right">${r.last_log ? `<button class="btn small" data-file="logs/${esc(r.last_log)}">log</button>` : ""}</td></tr>`;
     }).join("") + `</table>`;

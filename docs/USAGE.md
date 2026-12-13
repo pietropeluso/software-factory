@@ -125,7 +125,7 @@ cd /path/to/your-repo
 factory run "add rate limiting to the public API"
 factory run --issue 123                     # from a GitHub issue
 factory run --spec docs/feature.md          # from a markdown spec
-factory run "..." --set implementer=claude:opus   # one-off agent/model change
+factory run "..." --set implementer=claude:claude-opus-5-5@high   # one-off agent/model/effort change
 
 # Follow it
 factory wait            # blocks until a gate, the end, or 8 minutes (--max 20m to change)
@@ -252,7 +252,7 @@ Its log is `~/.config/factory/dashboard.log`. `factory dashboard serve` runs it 
   **Resume** for failed and interrupted runs;
 - a progress bar (Spec, Plan, Code, Test, Review, Docs, PR);
 - every task with its status (pending, coding, merged, conflict), files and dependencies;
-- every role with its agent and model, status (not started, running, done, failed, disabled),
+- every role with its agent, model and effort, status (not started, running, done, failed, disabled),
   number of calls, and a link to its latest transcript;
 - non-blocking review notes and unresolved findings;
 - the documents (request, spec, plan, test output, reviews, PR description) and all agent transcripts.
@@ -299,8 +299,9 @@ performed by running the `factory` command itself in the repository.
 
 Settings are layered (later wins):
 
-1. built-in defaults: every role on Claude; Opus for spec, planner, reviewer, security; Sonnet for
-   implementer and tester; Haiku for docs; 1M token budget; 3 parallel tasks; 3 fix rounds
+1. built-in defaults: every role on Claude; `claude-opus-5-5` at effort `high` for spec, planner,
+   reviewer, security; `claude-sonnet-5-5` at `medium` for implementer and tester; `claude-haiku-5-5`
+   at `low` for docs; 1M token budget; 3 parallel tasks; 3 fix rounds
 2. `~/.config/factory/config.yaml`: your personal defaults for all repositories
 3. `<repo>/.factory/config.yaml`: this repository
 4. `--set` on the command line: this run only
@@ -315,17 +316,30 @@ Examples:
 ```yaml
 # .factory/config.yaml
 roles:
-  implementer: { agent: codex, model: gpt-5-codex }
-  reviewer:    { agent: claude, model: opus }
+  implementer: { agent: codex, model: gpt-5-codex, effort: high }
+  reviewer:    { agent: claude, model: claude-opus-5-5, effort: xhigh }
   docs:        { enabled: false }       # security and docs can be turned off
 ```
 
 ```bash
-factory run "..." --set implementer=codex:gpt-5-codex --set docs.enabled=false
+factory run "..." --set implementer=codex:gpt-5-codex@high --set reviewer.effort=max --set docs.enabled=false
 ```
 
-When you switch a role to another agent without naming a model, the old model is dropped and the
-agent's own default model is used.
+**Model** must be the exact, versioned model ID (`claude-opus-5-5`, `claude-sonnet-5-5`,
+`claude-haiku-5-5`, `gpt-5-codex`, ...). It is required for every enabled role, and moving aliases
+such as `opus`, `sonnet`, `haiku` or `sonnet[1m]` are rejected, so a run always uses the version you
+configured.
+
+**Effort** is the reasoning level. It is optional; when omitted the agent's own default applies.
+
+| Agent | Levels | Passed as |
+|---|---|---|
+| `claude` | `low`, `medium`, `high`, `xhigh`, `max` | `--effort <level>` |
+| `codex` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh` | `-c model_reasoning_effort="<level>"` |
+| `cli` | any value | the `{effort}` placeholder in `cmd`/`args` (required if effort is set) |
+
+When you switch a role to another agent, the old model and effort are dropped (they belong to the
+old agent), so name the new model too: `--set implementer=codex:gpt-5-codex`.
 
 Any other agent CLI can be added without recompiling; see the `agents:` section in the
 generated `.factory/config.yaml` and the [README](../README.md#configure).
@@ -340,6 +354,7 @@ generated `.factory/config.yaml` and the [README](../README.md#configure).
 | `/factory` does not appear in Claude Code | run `factory init` in that repo, then start a new session |
 | Run `failed` with an agent error | `factory status` shows the error; `factory logs <id> <role>` shows the transcript. Fix the cause, then `factory resume` |
 | `claude: Failed to authenticate` | run `claude` in a terminal and `/login` |
+| `role "x" has no model` / `is an alias, not an exact version` | set `model:` to a full versioned ID, e.g. `claude-sonnet-5-5` |
 | Codex `model is not supported` | give Codex a model your account supports, e.g. `--set implementer=codex:<model>` |
 | Status `interrupted` | the background worker died (crash, reboot): `factory resume` |
 | PR step fails | check `gh auth status` and that `origin` points to GitHub, then `factory resume` |

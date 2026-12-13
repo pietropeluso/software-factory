@@ -19,6 +19,7 @@ import (
 type Request struct {
 	Role     string
 	Model    string
+	Effort   string // reasoning level; empty = the agent's default
 	WorkDir  string
 	Prompt   string
 	ReadOnly bool   // text-only role: the agent must not modify files
@@ -70,7 +71,7 @@ outer:
 		}
 		env = append(env, kv)
 	}
-	env = append(env, "FACTORY_ROLE="+req.Role, "FACTORY_RUN_ID="+req.RunID, "FACTORY_MODEL="+req.Model)
+	env = append(env, "FACTORY_ROLE="+req.Role, "FACTORY_RUN_ID="+req.RunID, "FACTORY_MODEL="+req.Model, "FACTORY_EFFORT="+req.Effort)
 	for k, v := range extra {
 		env = append(env, k+"="+v)
 	}
@@ -95,8 +96,8 @@ func run(ctx context.Context, argv []string, stdin string, env map[string]string
 		defer f.Close()
 		log = f
 	}
-	fmt.Fprintf(log, "# role: %s  model: %s  started: %s\n# workdir: %s\n# argv: %q\n\n## PROMPT\n%s\n\n## OUTPUT\n",
-		req.Role, req.Model, time.Now().Format(time.RFC3339), req.WorkDir, argv, req.Prompt)
+	fmt.Fprintf(log, "# role: %s  model: %s  effort: %s  started: %s\n# workdir: %s\n# argv: %q\n\n## PROMPT\n%s\n\n## OUTPUT\n",
+		req.Role, req.Model, orDefault(req.Effort, "default"), time.Now().Format(time.RFC3339), req.WorkDir, argv, req.Prompt)
 
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = req.WorkDir
@@ -131,6 +132,13 @@ func tail(s string, n int) string {
 	s = strings.TrimSpace(s)
 	if len(s) > n {
 		return "…" + s[len(s)-n:]
+	}
+	return s
+}
+
+func orDefault(s, def string) string {
+	if s == "" {
+		return def
 	}
 	return s
 }

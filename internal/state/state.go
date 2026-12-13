@@ -87,6 +87,7 @@ type RoleState struct {
 	Status   string    `json:"status"`
 	Agent    string    `json:"agent"`
 	Model    string    `json:"model,omitempty"`
+	Effort   string    `json:"effort,omitempty"`
 	Calls    int       `json:"calls"`
 	Running  int       `json:"running,omitempty"` // calls in flight (parallel tasks)
 	Started  time.Time `json:"started"`

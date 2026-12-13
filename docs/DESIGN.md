@@ -19,7 +19,7 @@ from Claude Code or Codex, or as `factory ...` from a terminal.
 | Autonomy | Gates at key points: **after spec+plan** and **before PR** (plus a budget gate, §8) |
 | Raw (non-agentic) models | Text-only roles. **Deferred to v2** (no Ollama/llama.cpp/HTTP adapter in v1) |
 | v1 adapters | `claude` (Claude Code), `codex` (Codex CLI), **generic CLI** (YAML command template) |
-| Config | YAML, layered: `~/.config/factory/config.yaml` → `<repo>/.factory/config.yaml` → CLI `--set role=agent:model` |
+| Config | YAML, layered: `~/.config/factory/config.yaml` → `<repo>/.factory/config.yaml` → CLI `--set role=agent:model[@effort]` |
 | Isolation | One **git worktree + branch per run**. The user's working copy is never touched |
 | Inputs | Free-text prompt, markdown spec file, GitHub issue (`gh`) |
 | Output | Push branch and **open a GitHub PR** (`gh`) |
@@ -63,7 +63,7 @@ intake ─► spec ─► planner ─► [GATE: plan] ─► implement (task DAG
   The binary validates the JSON. Tasks whose dependencies are satisfied and whose `files` sets don't overlap run in parallel.
 - **implement**: each task runs in a sub-worktree branched from the run branch, then everything is merged back.
 - **tester**: writes and updates tests, then runs the detected or configured `build`, `lint` and `test` commands. Commands are run by the binary, so exit codes are trustworthy.
-- **reviewer / security / docs**: run in parallel on the run branch's diff. Reviewer and security write `review.md` / `security.md` with structured findings (`blocking` / `non-blocking`). Docs edits docs directly.
+- **reviewer / security / docs**: run in parallel on the run branch's diff. Reviewer and security write `review.md` / `security.md` with structured findings (`blocking` / `minor`; `minor` findings go to `minor-findings.md` as non-blocking notes). Docs edits docs directly.
 - **deliver**: pushes the branch and opens the PR. The body is built from spec, plan summary, test results, review summary and cost.
 
 ## 4. Roles and capabilities
@@ -80,20 +80,20 @@ Every adapter declares `agentic: true|false`. Config validation refuses to assig
 ```yaml
 # .factory/config.yaml (repo) — overrides ~/.config/factory/config.yaml
 roles:
-  spec:        { agent: claude, model: opus }
-  planner:     { agent: claude, model: opus }
-  implementer: { agent: claude, model: sonnet }
-  tester:      { agent: claude, model: sonnet }
-  reviewer:    { agent: claude, model: opus }
-  security:    { agent: claude, model: opus,  enabled: true }
-  docs:        { agent: claude, model: haiku, enabled: true }
+  spec:        { agent: claude, model: claude-opus-5-5,   effort: high }
+  planner:     { agent: claude, model: claude-opus-5-5,   effort: high }
+  implementer: { agent: claude, model: claude-sonnet-5-5, effort: medium }
+  tester:      { agent: claude, model: claude-sonnet-5-5, effort: medium }
+  reviewer:    { agent: claude, model: claude-opus-5-5,   effort: high }
+  security:    { agent: claude, model: claude-opus-5-5,   effort: high, enabled: true }
+  docs:        { agent: claude, model: claude-haiku-5-5,  effort: low,  enabled: true }
 
 agents:
   # built-ins (claude, codex) need no entry. Custom generic CLI agent:
   aider:
     type: cli
     agentic: true
-    cmd: ["aider", "--model", "{model}", "--message-file", "{prompt_file}", "--yes"]
+    cmd: ["aider", "--model", "{model}", "--reasoning-effort", "{effort}", "--message-file", "{prompt_file}", "--yes"]
     output: stdout            # or: file:{output_file}
     usage: none               # or a JSON path to a usage block
 
@@ -115,7 +115,12 @@ github:
   draft_pr: false
 ```
 
-CLI override: `factory run "..." --set implementer=claude:sonnet --set docs.enabled=false`.
+CLI override: `factory run "..." --set implementer=claude:claude-sonnet-5-5@high --set reviewer.effort=xhigh --set docs.enabled=false`.
+
+Every enabled role must name an exact model version; aliases (`opus`, `sonnet`, `haiku`, anything
+without a version number, and for Claude anything that is not a `claude-…` ID) fail validation.
+`effort` is optional and validated per agent type: claude `low|medium|high|xhigh|max`, codex
+`none|minimal|low|medium|high|xhigh`; a cli agent must use the `{effort}` placeholder to accept one.
 
 ## 6. Agent adapters
 
@@ -126,7 +131,7 @@ type Agent interface {
     Run(ctx context.Context, req Request) (Result, error)
 }
 type Request struct {
-    Role, Model, WorkDir, Prompt, PromptFile, OutputFile string
+    Role, Model, Effort, WorkDir, Prompt, PromptFile, OutputFile string
 }
 type Result struct {
     Output  string        // final message / artifact text
@@ -135,9 +140,9 @@ type Result struct {
 }
 ```
 
-- **claude**: `claude -p --output-format json --model <m> [--permission-mode ...]` run in WorkDir. Cost and tokens come from the JSON result.
-- **codex**: `codex exec --json -m <m> --cd <WorkDir> [--sandbox workspace-write]`. Usage is taken from the JSONL events.
-- **cli (generic)**: a command template with `{model}`, `{prompt_file}`, `{output_file}`, `{workdir}` placeholders.
+- **claude**: `claude -p --output-format json --model <m> [--effort <e>] [--permission-mode ...]` run in WorkDir. Cost and tokens come from the JSON result.
+- **codex**: `codex exec --json -m <m> [-c model_reasoning_effort="<e>"] --cd <WorkDir> [--sandbox workspace-write]`. Usage is taken from the JSONL events.
+- **cli (generic)**: a command template with `{model}`, `{effort}`, `{prompt_file}`, `{output_file}`, `{workdir}` placeholders.
 
 ## 7. Run state and layout
 
@@ -197,13 +202,14 @@ Implementation notes (settled while building v1):
   Code-writing roles default to Claude `--permission-mode auto` / Codex `workspace-write`, configurable per agent.
 - Token accounting counts input + output tokens. For Claude, cache *reads* are excluded (they re-read
   context already counted); for Codex, cached input tokens are excluded the same way.
-- Switching a role to another agent without naming a model drops the inherited model.
+- Switching a role to another agent drops the inherited model and effort; the new model must be named.
 - Run data is also added to `.git/info/exclude`, so it never shows in `git status` even before
   `factory init` updates `.gitignore`.
 - The tester agent writes tests once; later fix rounds re-run only the build/lint/test commands.
 
 0. **Built-in defaults** (used when no config sets them): every role uses the `claude` agent;
-   Opus for spec, planner, reviewer and security, Sonnet for implementer and tester, Haiku for docs.
+   `claude-opus-5-5`@high for spec, planner, reviewer and security, `claude-sonnet-5-5`@medium for
+   implementer and tester, `claude-haiku-5-5`@low for docs.
    `budget.max_tokens: 1000000`, `max_parallel_tasks: 3`, `max_fix_iterations: 3`.
 
 1. **Go module path:** `swf` (local only for now).

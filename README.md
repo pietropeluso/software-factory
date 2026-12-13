@@ -63,13 +63,16 @@ Layers, lowest to highest precedence: built-in defaults, `~/.config/factory/conf
 
 ```yaml
 roles:
-  implementer: { agent: codex, model: gpt-5-codex }   # switching agent drops the inherited model
+  # every enabled role needs an exact model version (aliases such as "opus" are rejected)
+  # and may set a reasoning level: claude low|medium|high|xhigh|max, codex none|minimal|low|medium|high|xhigh
+  reviewer:    { agent: claude, model: claude-opus-5-5, effort: xhigh }
+  implementer: { agent: codex, model: gpt-5-codex, effort: high }   # switching agent drops the inherited model and effort
   docs:        { enabled: false }                     # security and docs are optional
 agents:
   aider:                                              # any CLI, no recompiling
     type: cli
     agentic: true                                     # false = text-only roles (spec, planner, reviewer, security)
-    cmd: ["aider", "--model", "{model}", "--message-file", "{prompt_file}", "--yes"]
+    cmd: ["aider", "--model", "{model}", "--reasoning-effort", "{effort}", "--message-file", "{prompt_file}", "--yes"]
     output: stdout                                    # or "file" → read {output_file}
 pipeline: { gates: [plan, pre_pr], max_fix_iterations: 3, max_parallel_tasks: 3 }
 budget:   { max_tokens: 1000000 }

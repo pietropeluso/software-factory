@@ -20,13 +20,13 @@ agents:
     agentic: true
     cmd: ["sh", "%s"]
 roles:
-  spec:        { agent: fake }
-  planner:     { agent: fake }
-  implementer: { agent: fake }
-  tester:      { agent: fake }
-  reviewer:    { agent: fake }
-  security:    { agent: fake }
-  docs:        { agent: fake }
+  spec:        { agent: fake, model: fake-model-1 }
+  planner:     { agent: fake, model: fake-model-1 }
+  implementer: { agent: fake, model: fake-model-1 }
+  tester:      { agent: fake, model: fake-model-1 }
+  reviewer:    { agent: fake, model: fake-model-1 }
+  security:    { agent: fake, model: fake-model-1 }
+  docs:        { agent: fake, model: fake-model-1 }
 pipeline:
   gates: [plan, pre_pr]
   max_fix_iterations: 3

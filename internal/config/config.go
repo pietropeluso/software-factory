@@ -31,8 +31,15 @@ type Config struct {
 }
 
 type RoleConfig struct {
-	Agent   string `yaml:"agent"`
-	Model   string `yaml:"model,omitempty"`
+	Agent string `yaml:"agent"`
+	// Model is the exact, versioned model ID (e.g. claude-opus-5-5, gpt-5-codex).
+	// Required for every enabled role; aliases such as "opus" or "sonnet" are rejected.
+	Model string `yaml:"model,omitempty"`
+	// Effort is the reasoning level for the model. Empty means the agent's own default.
+	// claude: low | medium | high | xhigh | max
+	// codex:  none | minimal | low | medium | high | xhigh
+	// cli:    any value, passed through the {effort} placeholder
+	Effort  string `yaml:"effort,omitempty"`
 	Enabled *bool  `yaml:"enabled,omitempty"`
 }
 
@@ -151,8 +158,9 @@ func readLayer(path string) (map[string]any, error) {
 	return m, nil
 }
 
-// dropStaleModels: when a layer switches a role to another agent without naming a model,
-// the model inherited from a lower layer belongs to the old agent and must not carry over.
+// dropStaleModels: when a layer switches a role to another agent without naming a model
+// (or an effort), the value inherited from a lower layer belongs to the old agent and must
+// not carry over.
 func dropStaleModels(merged, layer map[string]any) {
 	lr, _ := layer["roles"].(map[string]any)
 	mr, _ := merged["roles"].(map[string]any)
@@ -163,8 +171,10 @@ func dropStaleModels(merged, layer map[string]any) {
 			continue
 		}
 		if agent, ok := l["agent"]; ok && agent != m["agent"] {
-			if _, hasModel := l["model"]; !hasModel {
-				delete(m, "model")
+			for _, k := range []string{"model", "effort"} {
+				if _, has := l[k]; !has {
+					delete(m, k)
+				}
 			}
 		}
 	}
@@ -184,8 +194,11 @@ func deepMerge(dst, src map[string]any) {
 
 // applySet handles "--set" values:
 //
-//	implementer=codex:gpt-5   role → agent[:model]
-//	docs.enabled=false        role field (roles. prefix implied)
+//	implementer=codex:gpt-5-codex        role → agent[:model]
+//	implementer=claude:claude-sonnet-5-5@high
+//	                                      role → agent[:model][@effort]
+//	reviewer.effort=xhigh                 role field (roles. prefix implied)
+//	docs.enabled=false
 //	pipeline.max_parallel_tasks=1
 func applySet(m map[string]any, s string) error {
 	key, val, ok := strings.Cut(s, "=")
@@ -193,16 +206,31 @@ func applySet(m map[string]any, s string) error {
 		return fmt.Errorf("--set %q: expected key=value", s)
 	}
 	if isRole(key) {
-		agent, model, _ := strings.Cut(val, ":")
+		spec, effort := val, ""
+		// "@effort" is a trailing word without digits, so model IDs that contain "@"
+		// (Vertex snapshots such as claude-opus-4-5@20251101) are left intact.
+		if i := strings.LastIndex(val, "@"); i >= 0 && !strings.ContainsAny(val[i+1:], "0123456789") {
+			spec, effort = val[:i], val[i+1:]
+		}
+		agent, model, _ := strings.Cut(spec, ":")
 		roles, _ := m["roles"].(map[string]any)
 		rc, _ := roles[key].(map[string]any)
-		if rc != nil && rc["agent"] != agent && model == "" {
-			delete(rc, "model") // the old model belongs to the old agent
+		if rc != nil && rc["agent"] != agent {
+			// The old model and effort belong to the old agent.
+			if model == "" {
+				delete(rc, "model")
+			}
+			if effort == "" {
+				delete(rc, "effort")
+			}
 		}
 		path := []string{"roles", key}
 		setPath(m, append(path, "agent"), agent)
 		if model != "" {
 			setPath(m, append(path, "model"), model)
+		}
+		if effort != "" {
+			setPath(m, append(path, "effort"), effort)
 		}
 		return nil
 	}
@@ -275,6 +303,9 @@ func (c *Config) Validate() error {
 		if CodeRoles[role] && rc.IsEnabled() && !ac.IsAgentic() {
 			errs = append(errs, fmt.Sprintf("role %q writes code and needs an agentic agent; %q is text-only", role, rc.Agent))
 		}
+		if rc.IsEnabled() {
+			errs = append(errs, validateModel(role, rc, ac)...)
+		}
 	}
 	for name, a := range c.Agents {
 		switch a.Type {
@@ -306,6 +337,64 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("invalid config:\n  - %s", strings.Join(errs, "\n  - "))
 	}
 	return nil
+}
+
+// EffortLevels lists the reasoning levels each built-in agent type accepts.
+var EffortLevels = map[string][]string{
+	"claude": {"low", "medium", "high", "xhigh", "max"},
+	"codex":  {"none", "minimal", "low", "medium", "high", "xhigh"},
+}
+
+// validateModel checks that a role names an exact model version and a reasoning
+// level its agent understands.
+func validateModel(role string, rc RoleConfig, ac AgentConfig) []string {
+	var errs []string
+	switch {
+	case rc.Model == "":
+		errs = append(errs, fmt.Sprintf("role %q has no model: set the exact model version (e.g. claude-opus-5-5, gpt-5-codex)", role))
+	case !isVersionedModel(ac.Type, rc.Model):
+		errs = append(errs, fmt.Sprintf("role %q: model %q is an alias, not an exact version (e.g. claude-opus-5-5, claude-sonnet-5-5, claude-haiku-5-5)", role, rc.Model))
+	}
+	if rc.Effort != "" {
+		if levels, ok := EffortLevels[ac.Type]; ok && !contains(levels, rc.Effort) {
+			errs = append(errs, fmt.Sprintf("role %q: effort %q is not valid for %s agents (%s)", role, rc.Effort, ac.Type, strings.Join(levels, ", ")))
+		}
+		if ac.Type == "cli" && !usesPlaceholder(ac, "{effort}") {
+			errs = append(errs, fmt.Sprintf("role %q sets effort but agent %q has no {effort} placeholder in cmd or args", role, rc.Agent))
+		}
+	}
+	return errs
+}
+
+// isVersionedModel reports whether a model name pins a version rather than naming a
+// moving alias. A versioned name carries a version number; for Claude it must also be
+// a full model ID (claude-…), which rejects aliases such as "opus", "sonnet[1m]" or "best".
+func isVersionedModel(agentType, model string) bool {
+	if !strings.ContainsAny(model, "0123456789") {
+		return false
+	}
+	if agentType == "claude" {
+		return strings.Contains(model, "claude-") && !strings.Contains(model, "[")
+	}
+	return true
+}
+
+func usesPlaceholder(a AgentConfig, p string) bool {
+	for _, s := range append(append([]string{}, a.Cmd...), a.Args...) {
+		if strings.Contains(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 // HasGate reports whether a gate kind is enabled.

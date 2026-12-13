@@ -3,13 +3,13 @@ package config
 // DefaultYAML holds the built-in defaults (lowest-precedence layer).
 const DefaultYAML = `
 roles:
-  spec:        { agent: claude, model: opus }
-  planner:     { agent: claude, model: opus }
-  implementer: { agent: claude, model: sonnet }
-  tester:      { agent: claude, model: sonnet }
-  reviewer:    { agent: claude, model: opus }
-  security:    { agent: claude, model: opus,  enabled: true }
-  docs:        { agent: claude, model: haiku, enabled: true }
+  spec:        { agent: claude, model: claude-opus-5-5,   effort: high }
+  planner:     { agent: claude, model: claude-opus-5-5,   effort: high }
+  implementer: { agent: claude, model: claude-sonnet-5-5, effort: medium }
+  tester:      { agent: claude, model: claude-sonnet-5-5, effort: medium }
+  reviewer:    { agent: claude, model: claude-opus-5-5,   effort: high }
+  security:    { agent: claude, model: claude-opus-5-5,   effort: high, enabled: true }
+  docs:        { agent: claude, model: claude-haiku-5-5,  effort: low,  enabled: true }
 
 agents:
   claude: { type: claude }
@@ -33,20 +33,25 @@ const RepoTemplate = `# Software factory configuration for this repository.
 # Run "factory config" to see the effective configuration.
 
 roles:
-  spec:        { agent: claude, model: opus }
-  planner:     { agent: claude, model: opus }
-  implementer: { agent: claude, model: sonnet }
-  tester:      { agent: claude, model: sonnet }
-  reviewer:    { agent: claude, model: opus }
-  security:    { agent: claude, model: opus,  enabled: true }
-  docs:        { agent: claude, model: haiku, enabled: true }
+# Every enabled role needs an exact model version (aliases like "opus" are rejected)
+# and may set a reasoning level with effort:
+#   claude: low | medium | high | xhigh | max
+#   codex:  none | minimal | low | medium | high | xhigh
+#   cli:    any value, passed to the command through {effort}
+  spec:        { agent: claude, model: claude-opus-5-5,   effort: high }
+  planner:     { agent: claude, model: claude-opus-5-5,   effort: high }
+  implementer: { agent: claude, model: claude-sonnet-5-5, effort: medium }
+  tester:      { agent: claude, model: claude-sonnet-5-5, effort: medium }
+  reviewer:    { agent: claude, model: claude-opus-5-5,   effort: high }
+  security:    { agent: claude, model: claude-opus-5-5,   effort: high, enabled: true }
+  docs:        { agent: claude, model: claude-haiku-5-5,  effort: low,  enabled: true }
 
 # Built-in agents: claude, codex. Add any other CLI with a command template:
 # agents:
 #   aider:
 #     type: cli
 #     agentic: true
-#     cmd: ["aider", "--model", "{model}", "--message-file", "{prompt_file}", "--yes"]
+#     cmd: ["aider", "--model", "{model}", "--reasoning-effort", "{effort}", "--message-file", "{prompt_file}", "--yes"]
 #     output: stdout        # or "file": the agent writes its answer to {output_file}
 #   claude:
 #     permission_mode: auto # claude permission mode for code-writing roles
