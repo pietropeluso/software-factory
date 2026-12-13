@@ -8,7 +8,7 @@ fence='```'
 case "$FACTORY_ROLE" in
 spec)
   printf '# Greeter\n## Summary\nAdd a greeter.\n## Requirements\nR1 Greet returns hi.\n'
-  case "$prompt" in *"Human feedback"*) echo "## Revised per feedback" ;; esac
+  case "$prompt" in *"## Human feedback"*) echo "## Revised per feedback" ;; esac
   ;;
 planner)
   echo "## Design"
@@ -32,9 +32,9 @@ JSON
   ;;
 implementer)
   case "$prompt" in
-    *"resolve a merge conflict"*)
+    *"## Your task: resolve a merge conflict"*)
       printf 'package main\n\nfunc One() int { return 1 }\n\nfunc Two() int { return 2 }\n' > shared.go ;;
-    *"fix these problems"*)
+    *"## Your task: fix these problems"*)
       printf "\n// reviewed\n" >> use.go ;;
     *"**t1: one"*)
       printf 'package main\n\nfunc One() int { return 1 }\n' > shared.go ;;
