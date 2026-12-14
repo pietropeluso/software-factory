@@ -45,6 +45,10 @@ func Create(repo string, in state.Input, sets []string) (*state.State, error) {
 	if base == "" {
 		base = g.DefaultBranch(orDefault(cfg.GitHub.Remote, "origin"))
 	}
+	// Start from the latest base; offline or no remote just means we use the local ref.
+	if err := g.Pull(orDefault(cfg.GitHub.Remote, "origin"), base); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: could not update %s: %v\n", base, err)
+	}
 	baseCommit, err := g.Run("rev-parse", base)
 	if err != nil {
 		return nil, fmt.Errorf("base branch %q: %w", base, err)

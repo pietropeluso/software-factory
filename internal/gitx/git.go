@@ -174,3 +174,14 @@ func AppendLines(path string, lines ...string) (bool, error) {
 	}
 	return true, os.WriteFile(path, []byte(content), 0o644)
 }
+
+// Pull fast-forwards the local branch to remote/branch. When the branch is checked out
+// in dir it pulls (touching the working tree); otherwise it only moves the ref.
+func (g Git) Pull(remote, branch string) error {
+	if cur, _ := g.Run("rev-parse", "--abbrev-ref", "HEAD"); cur == branch {
+		_, err := g.Run("pull", "--ff-only", remote, branch)
+		return err
+	}
+	_, err := g.Run("fetch", remote, branch+":"+branch)
+	return err
+}
