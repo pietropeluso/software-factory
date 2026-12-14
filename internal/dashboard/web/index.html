@@ -263,12 +263,12 @@ function tokens(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? M
 function tone(card) {
   if (card.column === "needs_you") return "attn";
   if (card.column === "stopped") return card.status === "aborted" ? "" : "bad";
-  if (card.column === "done") return "good";
+  if (card.column === "done" || card.column === "merged") return "good";
   return "run";
 }
 function visible(card) {
   if (showOld) return true;
-  if (card.column !== "done" && card.column !== "stopped") return true;
+  if (!["done", "merged", "stopped"].includes(card.column)) return true;
   return Date.now() - new Date(card.updated) < 7 * 86400 * 1000;
 }
 
@@ -280,7 +280,7 @@ function render() {
   let need = 0, active = 0;
   for (const r of snap.repos) for (const c of r.runs) {
     if (c.column === "needs_you") need++;
-    else if (!["done", "stopped"].includes(c.column)) active++;
+    else if (!["done", "merged", "stopped"].includes(c.column)) active++;
   }
   $("#summary").innerHTML =
     `<span class="${need ? "attn" : ""}"><b>${need}</b> need you</span><span><b>${active}</b> in progress</span><span><b>${snap.repos.length}</b> repos</span>`;
@@ -296,7 +296,7 @@ function render() {
   for (const lane of snap.repos) {
     const runs = lane.runs.filter(visible);
     const need = runs.filter(r => r.column === "needs_you").length;
-    const act = runs.filter(r => !["needs_you", "done", "stopped"].includes(r.column)).length;
+    const act = runs.filter(r => !["needs_you", "done", "merged", "stopped"].includes(r.column)).length;
     const isCol = collapsed.has(lane.key);
     html += `<section class="lane ${isCol ? "collapsed" : ""}" data-lane="${lane.key}">
       <div class="lanehead" data-toggle="${lane.key}"><span class="chev">▾</span><span class="name">${esc(lane.name)}</span>
@@ -395,14 +395,14 @@ function stepsHTML(d) {
   let cur = STEPS.findIndex(s => s[1].includes(d.stage));
   if (d.gate_kind === "plan") cur = 1;          // the stage pointer has already moved on; the plan is what waits
   if (d.gate_kind === "pre_pr") cur = STEPS.length - 1;
-  if (d.status === "done") cur = STEPS.length;
+  if (d.status === "done" || d.status === "merged") cur = STEPS.length;
   const t = d.column === "needs_you" ? "attn" : d.column === "stopped" ? "bad" : "";
   return `<div class="steps">` + STEPS.map(([name], i) =>
     `<div class="step ${i < cur ? "done" : i === cur ? "cur " + t : ""}"><i></i>${name}${i === cur && d.stage === "fix" ? " (fix)" : ""}</div>`).join("") + `</div>`;
 }
 
 function statusBadge(d) {
-  const map = { running: ["run", "Running"], gated: ["attn", "Needs you"], done: ["good", "PR open"],
+  const map = { running: ["run", "Running"], gated: ["attn", "Needs you"], done: ["good", "PR open"], merged: ["good", "Merged"],
     failed: ["bad", "Failed"], interrupted: ["bad", "Interrupted"], aborted: ["", "Aborted"] };
   const [cls, label] = map[d.status] || ["", d.status];
   return `<span class="badge ${cls}">${label}</span>`;

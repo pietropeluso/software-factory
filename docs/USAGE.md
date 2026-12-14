@@ -240,7 +240,8 @@ Its log is `~/.config/factory/dashboard.log`. `factory dashboard serve` runs it 
 
 - One **swimlane per repository**, collapsible, with counts of runs that need you and runs in progress.
 - Columns: **Needs you** (first, highlighted) → **Spec & plan** → **Coding** → **Testing** → **Review** →
-  **Opening PR** → **PR open** → **Failed / stopped**.
+  **Opening PR** → **PR open** → **Merged** → **Failed / stopped**. A card moves to **Merged** once
+  `gh` reports its pull request merged (checked in the background every 2 minutes).
 - Each card: the run's title, what is happening right now (e.g. "implementer working on t2, t3",
   "Approve the plan"), tasks done, automatic fix rounds, tokens and last update.
 - Updates arrive live over a WebSocket: no need to reload. Runs finished more than 7 days ago are

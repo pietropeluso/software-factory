@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"swf/internal/config"
+	"swf/internal/github"
 	"swf/internal/registry"
 	"swf/internal/state"
 )
@@ -31,6 +33,7 @@ var Columns = []Column{
 	{"review", "Review", "Code review, security review and docs"},
 	{"shipping", "Opening PR", "Pushing the branch and opening the pull request"},
 	{"done", "PR open", "Pull request opened"},
+	{"merged", "Merged", "Pull request merged into the base branch"},
 	{"stopped", "Failed / stopped", "Failed, interrupted or aborted"},
 }
 
@@ -155,7 +158,50 @@ func CardFor(repoKey string, st *state.State) Card {
 		c.GateKind, c.GateMessage = st.Gate.Kind, st.Gate.Message
 	}
 	c.Activity = activity(st)
+	if c.Column == "done" && prMerged(st.Repo, st.PRURL) {
+		c.Column, c.Status, c.Activity = "merged", "merged", "Merged into "+st.BaseBranch
+	}
 	return c
+}
+
+// prCheck caches what gh said about a pull request, so the one-second refresh never waits on the network.
+type prCheck struct {
+	merged, busy bool
+	at           time.Time
+}
+
+var (
+	prMu     sync.Mutex
+	prChecks = map[string]*prCheck{}
+)
+
+const prRecheck = 2 * time.Minute
+
+// prMerged returns the last known answer and refreshes it in the background when stale. A merge is final, so a merged PR is never asked again.
+func prMerged(repo, url string) bool {
+	if url == "" {
+		return false
+	}
+	prMu.Lock()
+	defer prMu.Unlock()
+	c := prChecks[url]
+	if c == nil {
+		c = &prCheck{}
+		prChecks[url] = c
+	}
+	if !c.merged && !c.busy && time.Since(c.at) > prRecheck {
+		c.busy = true
+		go func() {
+			merged, err := github.PRMerged(repo, url)
+			prMu.Lock()
+			defer prMu.Unlock()
+			c.busy, c.at = false, time.Now()
+			if err == nil {
+				c.merged = merged
+			}
+		}()
+	}
+	return c.merged
 }
 
 var gateLabels = map[string]string{

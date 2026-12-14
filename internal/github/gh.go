@@ -72,3 +72,9 @@ func CreatePR(dir, base, head, title, bodyFile string, draft bool) (string, erro
 	lines := strings.Split(out, "\n")
 	return lines[len(lines)-1], nil
 }
+
+// PRMerged reports whether a pull request has been merged.
+func PRMerged(dir, url string) (bool, error) {
+	out, err := run(dir, "pr", "view", url, "--json", "state", "-q", ".state")
+	return out == "MERGED", err
+}

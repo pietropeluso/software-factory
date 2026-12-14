@@ -233,7 +233,9 @@ auto-registered; runs as a background service; no notifications.
 - **Live updates:** every second the server rebuilds a snapshot from all registered repositories'
   `state.json` files and pushes it over `/ws` only when it changed. Each client keeps only the newest snapshot.
 - **Columns:** Needs you (gated) · Spec & plan (intake/spec/plan) · Coding (implement/fix) · Testing ·
-  Review (review/docs) · Opening PR (pre_pr/deliver) · PR open (done) · Failed / stopped (failed, aborted,
+  Review (review/docs) · Opening PR (pre_pr/deliver) · PR open (done) · Merged (done, and `gh pr view` says
+  MERGED; asked off the refresh loop at most every 2 minutes, cached in memory, never re-asked once merged) ·
+  Failed / stopped (failed, aborted,
   interrupted).
 - **Run state additions:** `title` (the request, then the plan's PR title) and `roles` (per-role status,
   agent, model, calls, timings, latest transcript), recorded around every agent call.

@@ -151,3 +151,28 @@ func TestActionsRunTheCLI(t *testing.T) {
 		t.Errorf("non-numeric issue should fail, got %d", w.Code)
 	}
 }
+
+func TestMergedColumn(t *testing.T) {
+	gh := filepath.Join(t.TempDir(), "gh")
+	_ = os.WriteFile(gh, []byte("#!/bin/sh\ncase \"$*\" in *pull/1*) echo MERGED;; *) echo OPEN;; esac\n"), 0o755)
+	t.Setenv("FACTORY_GH", gh)
+	card := func(url string) Card {
+		st := &state.State{ID: "x", Repo: t.TempDir(), Status: state.StatusDone, PRURL: url, BaseBranch: "main"}
+		return CardFor("k", st)
+	}
+	for _, url := range []string{"https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2"} {
+		card(url) // the first call starts the background check
+		deadline := time.Now().Add(5 * time.Second)
+		for checked := false; !checked && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			prMu.Lock()
+			checked = !prChecks[url].at.IsZero()
+			prMu.Unlock()
+		}
+	}
+	if c := card("https://github.com/o/r/pull/1"); c.Column != "merged" || c.Status != "merged" || c.Activity != "Merged into main" {
+		t.Errorf("merged PR: %+v", c)
+	}
+	if c := card("https://github.com/o/r/pull/2"); c.Column != "done" {
+		t.Errorf("open PR: %+v", c)
+	}
+}
